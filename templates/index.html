@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Sistema de Análisis Visual y Emocional — CIMAT</title>
+
+<script src="https://cdn.jsdelivr.net/npm/webgazer@3.3.0/dist/webgazer.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&family=Source+Sans+3:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+<style>
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+
+:root {
+  --guinda:       #6B1228;
+  --guinda-soft:  #8a1f38;
+  --crema:        #f5f0e8;
+  --crema-dark:   #ede6d6;
+  --crema-card:   #faf7f2;
+  --texto:        #2c2118;
+  --texto-suave:  #7a6652;
+  --linea:        #d9cebe;
+  --angry:        #7a1a1a;
+  --happy:        #1f5c1f;
+  --neutral:      #4a3a1e;
+  --surprise:     #6b3a0a;
+  --serif:        'Playfair Display', serif;
+  --sans:         'Source Sans 3', sans-serif;
+  --mono:         'DM Mono', monospace;
+}
+
+html, body { width:100%; height:100%; overflow:hidden; }
+
+body {
+  background: var(--crema);
+  color: var(--texto);
+  font-family: var(--sans);
+  display: grid;
+  grid-template-rows: 56px 1fr 30px;
+}
+
+/* HEADER */
+header {
+  background: var(--guinda);
+  color: var(--crema);
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.header-left { display:flex; flex-direction:column; gap:2px; }
+.header-title { font-family:var(--serif); font-size:15px; font-weight:500; }
+.header-sub { font-size:9.5px; opacity:0.55; letter-spacing:2.5px; text-transform:uppercase; }
+.header-right { display:flex; align-items:center; gap:24px; }
+.model-indicator { display:flex; align-items:center; gap:7px; font-family:var(--mono); font-size:10px; opacity:0.8; }
+.model-dot { width:6px; height:6px; border-radius:50%; background:rgba(245,240,232,0.3); animation:pulso 2.5s ease-in-out infinite; }
+.model-dot.activo { background:#a8d8a8; }
+@keyframes pulso { 0%,100%{opacity:1} 50%{opacity:0.3} }
+#clock { font-family:var(--mono); font-size:11px; opacity:0.65; letter-spacing:1px; }
+
+/* LAYOUT PRINCIPAL */
+main {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* PANEL IZQUIERDO — altura fija dividida en secciones */
+.emotions-panel {
+  background: var(--crema-card);
+  border-right: 1px solid var(--linea);
+  display: grid;
+  /* cámara fija + secciones + botones fijos al fondo */
+  grid-template-rows: 190px 1fr auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* CÁMARA */
+#camera-section {
+  position: relative;
+  background: #1a0e08;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+#cameraCanvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+#cameraPlaceholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(245,240,232,0.3);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.emotion-overlay {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  padding: 10px 14px;
+  background: linear-gradient(transparent, rgba(20,8,4,0.85));
+}
+.emotion-main {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--crema);
+  line-height: 1;
+  transition: color 0.3s;
+}
+.emotion-conf {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: rgba(245,240,232,0.5);
+  margin-top: 2px;
+}
+
+/* SECCIONES SCROLLEABLES */
+.panel-scroll {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.p-section {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--linea);
+}
+
+.p-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 2.5px;
+  color: var(--texto-suave);
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+/* BARRAS */
+.emo-row { margin-bottom: 10px; }
+.emo-row:last-child { margin-bottom: 0; }
+.emo-head { display:flex; justify-content:space-between; margin-bottom:4px; }
+.emo-name { font-size:10.5px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; }
+.emo-pct  { font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--texto); }
+.barra-bg   { height:4px; background:var(--crema-dark); border-radius:4px; overflow:hidden; }
+.barra-fill { height:100%; border-radius:4px; background:var(--guinda); transition:width 0.2s ease; }
+
+.angry   .emo-name, .angry   .emo-pct { color:var(--angry); }
+.happy   .emo-name, .happy   .emo-pct { color:var(--happy); }
+.neutral .emo-name, .neutral .emo-pct { color:var(--neutral); }
+.surprise .emo-name,.surprise .emo-pct{ color:var(--surprise); }
+.angry   .barra-fill { background:var(--angry); }
+.happy   .barra-fill { background:var(--happy); }
+.neutral .barra-fill { background:var(--neutral); }
+.surprise .barra-fill{ background:var(--surprise); }
+
+.zona-display { font-family:var(--serif); font-size:15px; color:var(--guinda); min-height:22px; }
+
+.metrics-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.metric-box   { background:var(--crema-dark); border-radius:4px; padding:8px 12px; }
+.metric-val   { font-family:var(--serif); font-size:20px; color:var(--guinda); line-height:1; }
+.metric-label { font-size:9px; color:var(--texto-suave); text-transform:uppercase; letter-spacing:1.5px; margin-top:3px; }
+
+/* BOTONES — SIEMPRE AL FONDO, NUNCA SE CORTAN */
+.btn-panel {
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--linea);
+  background: var(--crema-card);
+  flex-shrink: 0;
+}
+
+.btn {
+  width: 100%;
+  padding: 11px;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  border: 1px solid var(--linea);
+  background: var(--crema-card);
+  color: var(--texto);
+  transition: all 0.2s;
+}
+.btn:hover:not(:disabled) { border-color:var(--guinda); color:var(--guinda); }
+.btn.primary { background:var(--guinda); color:var(--crema); border-color:var(--guinda); }
+.btn.primary:hover:not(:disabled) { background:var(--guinda-soft); }
+.btn:disabled { opacity:0.4; cursor:not-allowed; }
+
+/* PANEL DERECHO */
+.eyetrack-panel {
+  position: relative;
+  background: var(--crema);
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.welcome-screen {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  padding: 40px;
+  text-align: center;
+}
+.welcome-title { font-family:var(--serif); font-size:22px; color:var(--guinda); font-weight:400; }
+.welcome-sub   { font-size:13px; color:var(--texto-suave); line-height:1.6; max-width:380px; }
+.welcome-steps { margin-top:8px; text-align:left; font-size:12px; color:var(--texto-suave); line-height:2; font-family:var(--mono); }
+
+/* GALERÍA */
+#estimulosOverlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: var(--crema-card);
+  z-index: 100;
+  flex-direction: column;
+  overflow: hidden;
+}
+#estimulosOverlay.active { display:flex; }
+
+.est-top {
+  height: 46px; flex-shrink:0;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--linea);
+  background: var(--crema);
+  display: flex; align-items:center; justify-content:space-between; gap:16px;
+}
+.est-badge { background:var(--guinda); color:var(--crema); padding:3px 10px; font-family:var(--mono); font-size:0.65rem; white-space:nowrap; }
+.est-info  { font-size:11px; color:var(--texto-suave); flex:1; text-align:center; }
+.btn-descarga {
+  background:var(--crema-card); border:1px solid var(--linea);
+  color:var(--guinda); padding:5px 14px;
+  font-family:var(--mono); font-size:0.65rem;
+  cursor:pointer; white-space:nowrap; transition:all 0.2s;
+}
+.btn-descarga:hover { background:var(--guinda); color:var(--crema); }
+
+.est-grid {
+  flex:1; min-height:0;
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  grid-template-rows:repeat(2,1fr);
+  gap:6px; padding:6px;
+  background:var(--crema-dark);
+}
+.est-cell {
+  background:var(--crema-card); position:relative; overflow:hidden;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--linea); min-height:0; transition:border-color 0.2s;
+}
+.est-cell img { position:absolute; top:0;left:0; width:100%;height:100%; object-fit:cover; pointer-events:none; }
+.est-cell.texto-cell {
+  padding:18px 20px; flex-direction:column;
+  align-items:flex-start; justify-content:center;
+  font-size:0.82rem; line-height:1.6; overflow-y:auto;
+}
+.est-cell.texto-cell h3 { color:var(--guinda); margin-bottom:8px; font-family:var(--serif); font-size:1rem; }
+.est-cell.gaze-active   { border-color:var(--guinda); border-width:3px; z-index:5; }
+
+/* CALIBRACIÓN */
+#calOverlay {
+  display:none; position:fixed; inset:0;
+  background:var(--crema); z-index:500000;
+  align-items:center; justify-content:center;
+}
+#calOverlay.active { display:flex; }
+.cal-point {
+  position:fixed; width:22px;height:22px; border-radius:50%;
+  background:var(--guinda); border:3px solid var(--crema);
+  box-shadow:0 2px 8px rgba(107,18,40,0.4);
+  cursor:pointer; transform:translate(-50%,-50%); z-index:600000;
+}
+#gazePoint {
+  position:fixed; width:14px;height:14px; border-radius:50%;
+  background:rgba(107,18,40,0.5); border:2px solid rgba(245,240,232,0.8);
+  pointer-events:none; z-index:700000; display:none;
+}
+
+/* WebGazer — ocultar su UI */
+#webgazerVideoCanvas,#webgazerFaceOverlay,#webgazerVideoFeed { display:none!important; }
+
+/* FOOTER */
+footer {
+  height:30px; background:var(--crema-card); border-top:1px solid var(--linea);
+  display:flex; align-items:center; padding:0 28px;
+  font-family:var(--mono); font-size:9.5px; color:var(--texto-suave);
+  letter-spacing:1.5px; flex-shrink:0;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="header-title">Sistema de Análisis Visual y Emocional</div>
+    <div class="header-sub">CIMAT Zacatecas · Maestría en Ingeniería de Software</div>
+  </div>
+  <div class="header-right">
+    <div class="model-indicator">
+      <div class="model-dot" id="modelDot"></div>
+      <span id="modelStatus">Conectando...</span>
+    </div>
+    <div id="clock">00:00:00</div>
+  </div>
+</header>
+
+<main>
+
+  <!-- PANEL IZQUIERDO -->
+  <div class="emotions-panel">
+
+    <!-- CÁMARA -->
+    <div id="camera-section">
+      <div id="cameraPlaceholder">▶ INICIAR CÁMARA</div>
+      <canvas id="cameraCanvas"></canvas>
+      <div class="emotion-overlay">
+        <div class="emotion-main" id="emotionWord">—</div>
+        <div class="emotion-conf" id="emotionConf"></div>
+      </div>
+    </div>
+
+    <!-- SECCIONES SCROLLEABLES -->
+    <div class="panel-scroll">
+
+      <div class="p-section">
+        <div class="p-label">Distribución emocional</div>
+        <div class="emo-row angry">
+          <div class="emo-head"><span class="emo-name">Enojo</span><span class="emo-pct" id="pct-angry">0%</span></div>
+          <div class="barra-bg"><div class="barra-fill" id="bar-angry" style="width:0%"></div></div>
+        </div>
+        <div class="emo-row happy">
+          <div class="emo-head"><span class="emo-name">Felicidad</span><span class="emo-pct" id="pct-happy">0%</span></div>
+          <div class="barra-bg"><div class="barra-fill" id="bar-happy" style="width:0%"></div></div>
+        </div>
+        <div class="emo-row neutral">
+          <div class="emo-head"><span class="emo-name">Neutral</span><span class="emo-pct" id="pct-neutral">0%</span></div>
+          <div class="barra-bg"><div class="barra-fill" id="bar-neutral" style="width:0%"></div></div>
+        </div>
+        <div class="emo-row surprise">
+          <div class="emo-head"><span class="emo-name">Sorpresa</span><span class="emo-pct" id="pct-surprise">0%</span></div>
+          <div class="barra-bg"><div class="barra-fill" id="bar-surprise" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <div class="p-section">
+        <div class="p-label">Zona de atención</div>
+        <div class="zona-display" id="zonaLabel">—</div>
+      </div>
+
+      <div class="p-section">
+        <div class="p-label">Métricas de sesión</div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-val" id="fijCount">0</div>
+            <div class="metric-label">Fijaciones</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" id="puntosCount">0</div>
+            <div class="metric-label">Puntos CSV</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- BOTONES — SIEMPRE VISIBLES AL FONDO -->
+    <div class="btn-panel">
+      <button class="btn primary" id="btnStart">1. INICIAR CÁMARA</button>
+      <button class="btn" id="btnCal" disabled>2. COMENZAR CALIBRACIÓN</button>
+    </div>
+
+  </div>
+
+  <!-- PANEL DERECHO -->
+  <div class="eyetrack-panel">
+
+    <div class="welcome-screen" id="welcomeScreen">
+      <div class="welcome-title">Análisis Visual y Emocional</div>
+      <div class="welcome-sub">El sistema detecta tu mirada y registra la respuesta emocional mientras observas diferentes tipos de contenido.</div>
+      <div class="welcome-steps">
+        01 — Inicia la cámara<br>
+        02 — Calibra el seguimiento ocular<br>
+        03 — Observa los estímulos libremente<br>
+        04 — Descarga el reporte CSV
+      </div>
+    </div>
+
+    <div id="estimulosOverlay">
+      <div class="est-top">
+        <span class="est-badge">EVALUACIÓN VISUAL EN CURSO</span>
+        <span class="est-info">Observa libremente — el sistema registra tu atención y emoción</span>
+        <button class="btn-descarga" onclick="window._tracker && window._tracker.downloadCSV()">FINALIZAR Y DESCARGAR CSV</button>
+      </div>
+      <div class="est-grid">
+        <div class="est-cell" data-zona="Imagen_Perro"><img src="https://picsum.photos/id/237/800/600"/></div>
+        <div class="est-cell texto-cell" data-zona="Texto_Cerebro">
+          <h3>Atención Cognitiva</h3>
+          <p>El seguimiento ocular detecta los puntos de fijación donde el cerebro procesa información crítica. Cuando miramos una escena, nuestros ojos no se mueven de forma continua — realizan saltos rápidos llamados sacadas, deteniéndose en puntos de interés.</p>
+        </div>
+        <div class="est-cell" data-zona="Imagen_Ciudad"><img src="https://picsum.photos/id/1011/800/600"/></div>
+        <div class="est-cell" data-zona="GIF_Animado"><img src="https://cataas.com/cat/gif"/></div>
+        <div class="est-cell" data-zona="Imagen_Naturaleza"><img src="https://picsum.photos/id/1025/800/600"/></div>
+        <div class="est-cell" data-zona="Imagen_Tecno"><img src="https://picsum.photos/id/102/800/600"/></div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer>CIMAT ZACATECAS · DR. HUGO MITRE · DETECCIÓN DE IMPACTO EMOCIONAL EN ENTORNOS WEB</footer>
+
+<!-- CALIBRACIÓN -->
+<div id="calOverlay">
+  <div style="text-align:center">
+    <h2 style="font-family:var(--serif);color:var(--guinda);margin-bottom:16px;font-size:1.4rem">Calibración del seguimiento ocular</h2>
+    <p style="color:var(--texto-suave);font-size:13px">Mira fijamente cada punto y haz clic sobre él 5 veces.</p>
+    <div id="calProgress" style="margin-top:14px;font-family:var(--mono);font-size:12px;color:var(--guinda)">0 / 9 puntos</div>
+  </div>
+</div>
+
+<div id="gazePoint"></div>
+
+<script>
+const FLASK_URL  = 'http://localhost:5001';
+const TRADUCCION = { angry:'Enojo', happy:'Felicidad', neutral:'Neutral', surprise:'Sorpresa' };
+
+// Colores por emoción para el rectángulo de detección
+const COLORES_EMO = {
+  angry:    '#ff4444',   // rojo claro
+  happy:    '#00cc44',   // verde
+  neutral:  '#b0b8c0',   // plateado
+  surprise: '#ff8c00'    // naranja
+};
+
+class SistemaUnificado {
+
+  constructor() {
+    this.isCalibrated   = false;
+    this.isRecording    = false;
+    this.gazeData       = [];
+    this.currentZona    = 'N/A';
+    this.gazeBuffer     = [];
+    this.bufferSize     = 7;
+    this.fijCount       = 0;
+    this.currentEmotion = { emotion:'neutral', confidence:0, probs:{} };
+    this.videoEl        = null;
+    window._tracker     = this;
+    this.setupClock();
+    this.checkModel();
+  }
+
+  setupClock() {
+    setInterval(() => {
+      document.getElementById('clock').textContent =
+        new Date().toLocaleTimeString('es-MX', { hour12:false });
+    }, 1000);
+  }
+
+  async checkModel() {
+    try {
+      const res = await fetch(`${FLASK_URL}/emotion`);
+      if (res.ok) {
+        document.getElementById('modelDot').classList.add('activo');
+        document.getElementById('modelStatus').textContent = 'Modelo activo · MiniXception 88%';
+      }
+    } catch(e) {
+      document.getElementById('modelStatus').textContent = 'Flask no detectado';
+    }
+    setTimeout(() => this.checkModel(), 5000);
+  }
+
+  async initCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width:640, height:480, facingMode:'user' }, audio:false
+      });
+
+      this.videoEl = document.createElement('video');
+      this.videoEl.srcObject  = stream;
+      this.videoEl.autoplay   = true;
+      this.videoEl.playsInline = true;
+
+      const canvas = document.getElementById('cameraCanvas');
+      const ctx    = canvas.getContext('2d');
+      document.getElementById('cameraPlaceholder').style.display = 'none';
+
+      this.videoEl.onloadedmetadata = () => {
+        canvas.width  = this.videoEl.videoWidth;
+        canvas.height = this.videoEl.videoHeight;
+
+        // Dibujar video + rectángulo de detección cada 100ms
+        setInterval(() => this.drawFrame(ctx, canvas), 100);
+      };
+
+      // WebGazer con el mismo stream
+      await webgazer.setGazeListener((data) => {
+        if (data) this.processGaze(data.x, data.y);
+      }).begin();
+      webgazer.showVideo(false).showPredictionPoints(false)
+              .showFaceOverlay(false).showFaceFeedbackBox(false);
+
+      // Enviar frames a Flask cada 500ms
+      this.startFrameSending();
+
+      document.getElementById('btnCal').disabled   = false;
+      document.getElementById('btnStart').disabled = true;
+
+    } catch(e) {
+      alert('Error al acceder a la cámara: ' + e.message);
+    }
+  }
+
+  // Dibujar video y rectángulo con color según emoción
+  drawFrame(ctx, canvas) {
+    if (!this.videoEl) return;
+    ctx.drawImage(this.videoEl, 0, 0, canvas.width, canvas.height);
+
+    // Puntos faciales verdes usando WebGazer getCurrentPrediction
+    try {
+      const tracker = webgazer.getTracker();
+      if (tracker && tracker.getPositions) {
+        const positions = tracker.getPositions();
+        if (positions) {
+          const scaleX = canvas.width  / this.videoEl.videoWidth;
+          const scaleY = canvas.height / this.videoEl.videoHeight;
+          ctx.fillStyle = 'rgba(0, 220, 100, 0.85)';
+          positions.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p[0] * scaleX, p[1] * scaleY, 2, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+      }
+    } catch(e) {}
+
+    const emo   = this.currentEmotion.emotion || 'neutral';
+    const color = COLORES_EMO[emo] || '#c8a050';
+    const conf  = this.currentEmotion.confidence || 0;
+
+    // Dibujar rectángulo siguiendo el rostro detectado por Flask
+    if (conf > 35 && this.currentEmotion.face) {
+      const W = canvas.width;
+      const H = canvas.height;
+      const f = this.currentEmotion.face;
+
+      // Coordenadas normalizadas [0-1] → píxeles del canvas
+      const x = f.x * W;
+      const y = f.y * H;
+      const w = f.w * W;
+      const h = f.h * H;
+
+      ctx.shadowColor = 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur  = 5;
+      ctx.strokeStyle = color;
+      ctx.lineWidth   = 2.5;
+      ctx.strokeRect(x, y, w, h);
+      ctx.shadowBlur  = 0;
+
+      // Etiqueta compacta encima del rectángulo
+      const label = `${TRADUCCION[emo] || emo}  ${conf}%`;
+      ctx.font    = 'bold 11px monospace';
+      const tw    = ctx.measureText(label).width + 14;
+      const ly    = y > 22 ? y - 22 : y + h + 2;
+
+      ctx.fillStyle = color;
+      ctx.fillRect(x, ly, tw, 20);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, x + 7, ly + 14);
+    }
+  }
+
+  startFrameSending() {
+    const canvas = document.createElement('canvas');
+    canvas.width  = 320;
+    canvas.height = 240;
+    const ctx = canvas.getContext('2d');
+
+    setInterval(async () => {
+      if (!this.videoEl) return;
+      ctx.drawImage(this.videoEl, 0, 0, 320, 240);
+      const frameData = canvas.toDataURL('image/jpeg', 0.7);
+      try {
+        const res  = await fetch(`${FLASK_URL}/process_frame`, {
+          method:'POST',
+          headers:{ 'Content-Type':'application/json' },
+          body: JSON.stringify({ frame: frameData })
+        });
+        const data = await res.json();
+        this.currentEmotion = data;
+        this.updateEmotionUI(data);
+      } catch(e) {}
+    }, 500);
+  }
+
+  updateEmotionUI(data) {
+    const nombre = TRADUCCION[data.emotion] || data.emotion;
+    const word   = document.getElementById('emotionWord');
+    word.textContent = nombre;
+    document.getElementById('emotionConf').textContent =
+      data.confidence > 0 ? `${data.confidence}%` : '';
+
+    for (const [name, pct] of Object.entries(data.probs || {})) {
+      const el  = document.getElementById(`pct-${name}`);
+      const bar = document.getElementById(`bar-${name}`);
+      if (el)  el.textContent  = `${pct}%`;
+      if (bar) bar.style.width = `${pct}%`;
+    }
+  }
+
+  smoothGaze(x, y) {
+    this.gazeBuffer.push({ x, y });
+    if (this.gazeBuffer.length > this.bufferSize) this.gazeBuffer.shift();
+    const sum = this.gazeBuffer.reduce((a,p) => ({x:a.x+p.x, y:a.y+p.y}), {x:0,y:0});
+    return {
+      x: Math.round(sum.x / this.gazeBuffer.length),
+      y: Math.round(sum.y / this.gazeBuffer.length)
+    };
+  }
+
+  processGaze(rawX, rawY) {
+    if (!this.isCalibrated) return;
+    const { x, y } = this.smoothGaze(rawX, rawY);
+
+    const gp = document.getElementById('gazePoint');
+    gp.style.display = 'block';
+    gp.style.left    = x + 'px';
+    gp.style.top     = y + 'px';
+
+    gp.style.display = 'none';
+    const el   = document.elementFromPoint(x, y);
+    gp.style.display = 'block';
+
+    const cell = el?.closest('.est-cell');
+    document.querySelectorAll('.est-cell').forEach(c => c.classList.remove('gaze-active'));
+
+    if (cell) {
+      cell.classList.add('gaze-active');
+      const zona = cell.getAttribute('data-zona');
+      if (zona !== this.currentZona) {
+        this.currentZona = zona;
+        this.fijCount++;
+        document.getElementById('fijCount').textContent = this.fijCount;
+        document.getElementById('zonaLabel').textContent = zona;
+      }
+    }
+
+    if (this.isRecording) {
+      this.gazeData.push({
+        t:         Date.now(),
+        x, y,
+        rawX:      Math.round(rawX),
+        rawY:      Math.round(rawY),
+        zona:      this.currentZona,
+        emocion:   this.currentEmotion.emotion    || 'N/A',
+        confianza: this.currentEmotion.confidence || 0
+      });
+      document.getElementById('puntosCount').textContent = this.gazeData.length;
+
+      if (this.gazeData.length % 30 === 0) {
+        fetch(`${FLASK_URL}/save_record`, {
+          method:'POST',
+          headers:{ 'Content-Type':'application/json' },
+          body: JSON.stringify({ zona: this.currentZona })
+        }).catch(() => {});
+      }
+    }
+  }
+
+  startCalibration() {
+    document.getElementById('calOverlay').classList.add('active');
+    const coords = [
+      [10,10],[50,10],[90,10],
+      [10,50],[50,50],[90,50],
+      [10,90],[50,90],[90,90]
+    ];
+    let done = 0;
+    coords.forEach(pos => {
+      const p      = document.createElement('div');
+      p.className  = 'cal-point';
+      p.style.left = pos[0] + 'vw';
+      p.style.top  = pos[1] + 'vh';
+      let count    = 0;
+      p.onclick = () => {
+        count++;
+        const rect = p.getBoundingClientRect();
+        const cx = rect.left + rect.width  / 2;
+        const cy = rect.top  + rect.height / 2;
+        if (typeof webgazer.recordScreenPosition === 'function')
+          webgazer.recordScreenPosition(cx, cy, 'click');
+        p.style.opacity = 0.3 + (count / 5) * 0.7;
+        if (count >= 5) {
+          p.style.background = '#aaa';
+          p.onclick = null;
+          done++;
+          document.getElementById('calProgress').textContent = `${done} / 9 puntos`;
+          if (done === 9) this.finishCalibration();
+        }
+      };
+      document.getElementById('calOverlay').appendChild(p);
+    });
+  }
+
+  finishCalibration() {
+    this.isCalibrated = true;
+    this.isRecording  = true;
+    document.getElementById('calOverlay').classList.remove('active');
+    document.getElementById('welcomeScreen').style.display = 'none';
+    document.getElementById('estimulosOverlay').classList.add('active');
+  }
+
+  downloadCSV() {
+    this.isRecording = false;
+    let csv = "timestamp,x,y,rawX,rawY,zona,emocion,confianza\n";
+    this.gazeData.forEach(d => {
+      csv += `${d.t},${d.x},${d.y},${d.rawX},${d.rawY},${d.zona},${d.emocion},${d.confianza}\n`;
+    });
+    const blob = new Blob([csv], { type:'text/csv' });
+    const a    = document.createElement('a');
+    a.href     = URL.createObjectURL(blob);
+    a.download = `analisis_visual_emocional_${Date.now()}.csv`;
+    a.click();
+  }
+}
+
+window.onload = () => {
+  const s = new SistemaUnificado();
+  document.getElementById('btnStart').onclick = () => s.initCamera();
+  document.getElementById('btnCal').onclick   = () => s.startCalibration();
+};
+</script>
+</body>
+</html>
